@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ระบบสารสนเทศโรงเรียน | School Management System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <script>
+	
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Kanit', 'sans-serif'] },
+                    colors: { primary: '#4f46e5', secondary: '#64748b', bglight: '#f9fafb' }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #f9fafb; overflow-x: hidden; }
+        .glass { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.3); }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Error handling fallback image */
+        .img-fallback { display: flex; align-items: center; justify-content: center; background: #e2e8f0; color: #64748b; font-size: 0.8rem; text-align: center; padding: 10px;}
+        
+        @media print {
+            body * { visibility: hidden; }
+            #printable-area, #printable-area * { visibility: visible; }
+            #printable-area { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased transition-all duration-300">
+
+    <div id="loader" class="fixed inset-0 bg-white/80 z-[100] hidden items-center justify-center backdrop-blur-sm">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+    </div>
+
+    <div id="toast" class="fixed top-4 right-4 z-[90] transform transition-all duration-300 translate-x-full opacity-0 bg-white shadow-lg rounded-2xl p-4 flex items-center border border-slate-100">
+        <i data-lucide="info" class="w-5 h-5 text-indigo-500 mr-3"></i>
+        <span id="toast-msg" class="text-sm font-medium"></span>
+    </div>
+
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/40 z-[80] hidden items-center justify-center opacity-0 transition-opacity">
+        <div class="bg-white rounded-2xl p-6 w-11/12 max-w-sm shadow-xl transform scale-95 transition-transform duration-300">
+            <h3 class="text-lg font-semibold mb-2" id="confirm-title">ยืนยันการออกจากระบบ?</h3>
+            <p class="text-slate-500 text-sm mb-6" id="confirm-desc">คุณต้องการออกจากระบบและกลับสู่หน้าหลักใช่หรือไม่</p>
+            <div class="flex justify-end space-x-3">
+                <button onclick="closeConfirm()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200">ยกเลิก</button>
+                <button id="confirm-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="landing-page" class="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 to-slate-100 relative overflow-hidden">
+        <div class="absolute top-[-10%] left-[-10%] w-96 h-96 bg-indigo-200 rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-blob"></div>
+        <div class="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-emerald-200 rounded-full mix-blend-multiply filter blur-3xl opacity-50 animate-blob animation-delay-2000"></div>
+        
+        <div class="z-10 w-11/12 max-w-5xl mx-auto grid md:grid-cols-2 gap-10 items-center">
+            <div class="text-center md:text-left">
+                <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold mb-6">
+                    <i data-lucide="shield-check" class="w-4 h-4 mr-2"></i> ระบบข้อมูลเพื่อการตัดสินใจ
+                </div>
+                <h1 class="text-4xl md:text-5xl font-bold tracking-tight text-slate-900 mb-4">School Information <br><span class="text-indigo-600">Management System</span></h1>
+                <p class="text-slate-600 text-lg mb-8 leading-relaxed">แพลตฟอร์มบริหารจัดการข้อมูลนักเรียนและบุคลากรแบบครบวงจร ทันสมัยและปลอดภัย รองรับการใช้งานทุกอุปกรณ์</p>
+                <button onclick="showLogin()" class="px-8 py-3.5 bg-indigo-600 text-white rounded-2xl shadow-lg shadow-indigo-200 font-medium hover:bg-indigo-700 hover:scale-105 transition-all flex items-center justify-center mx-auto md:mx-0">
+                    เข้าสู่ระบบ <i data-lucide="arrow-right" class="w-5 h-5 ml-2"></i>
+                </button>
+            </div>
+            
+            <div class="glass rounded-3xl p-6 shadow-2xl shadow-slate-200/50">
+                <h3 class="text-lg font-semibold mb-4 text-slate-800">ภาพรวมระบบ (Overview)</h3>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-white/60 p-4 rounded-2xl">
+                        <p class="text-sm text-slate-500">นักเรียนทั้งหมด</p>
+                        <p class="text-3xl font-bold text-indigo-600 mt-1" id="landing-stat-student">0</p>
+                    </div>
+                    <div class="bg-white/60 p-4 rounded-2xl">
+                        <p class="text-sm text-slate-500">บุคลากร</p>
+                        <p class="text-3xl font-bold text-emerald-600 mt-1" id="landing-stat-teacher">0</p>
+                    </div>
+                </div>
+                <div class="bg-white/60 p-4 rounded-2xl">
+                    <canvas id="landingChart" height="150"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="login-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center opacity-0 transition-opacity backdrop-blur-sm">
+        <div class="bg-white w-11/12 max-w-md rounded-3xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-300">
+            <div class="p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold text-slate-800">เข้าสู่ระบบ</h2>
+                    <button onclick="hideLogin()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+                </div>
+                <form id="login-form" onsubmit="handleLogin(event)" class="space-y-5">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">ชื่อผู้ใช้งาน</label>
+                        <div class="relative">
+                            <i data-lucide="user" class="w-5 h-5 absolute left-3 top-3 text-slate-400"></i>
+                            <input type="text" id="login-user" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all outline-none" placeholder="Username" required>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">รหัสผ่าน</label>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-5 h-5 absolute left-3 top-3 text-slate-400"></i>
+                            <input type="password" id="login-pass" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all outline-none" placeholder="••••••••" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-medium shadow-md hover:bg-indigo-700 transition-colors mt-4">ล็อคอินเข้าสู่ระบบ</button>
+                </form>
+            </div>
+            <div class="bg-slate-50 p-4 text-center text-xs text-slate-500 border-t border-slate-100">
+                ระบบจัดการข้อมูลสารสนเทศภายในเท่านั้น
+            </div>
+        </div>
+    </div>
+
+    <div id="app-container" class="hidden h-screen flex w-full">
+        <aside class="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 h-full z-20">
+            <div class="p-6 flex items-center space-x-3 border-b border-slate-100">
+                <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm">
+                    <i data-lucide="graduation-cap" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h2 class="font-bold text-slate-800 leading-tight">School Info</h2>
+                    <p class="text-xs text-slate-500">Management</p>
+                </div>
+            </div>
+            <div class="p-4 flex-1 overflow-y-auto space-y-1" id="desktop-menus">
+                </div>
+            <div class="p-4 border-t border-slate-100">
+                <div class="flex items-center p-3 mb-3 bg-slate-50 rounded-xl">
+                    <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm mr-3" id="user-avatar-text">A</div>
+                    <div class="overflow-hidden">
+                        <p class="text-sm font-semibold truncate text-slate-700" id="user-display-name">Admin</p>
+                        <p class="text-xs text-slate-500 truncate" id="user-role-text">Administrator</p>
+                    </div>
+                </div>
+                <button onclick="confirmLogout()" class="flex items-center w-full px-4 py-2.5 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors">
+                    <i data-lucide="log-out" class="w-4 h-4 mr-3"></i> ออกจากระบบ
+                </button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col h-full overflow-hidden relative">
+            <header class="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between z-10 sticky top-0">
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center shadow-sm">
+                        <i data-lucide="graduation-cap" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <h2 class="font-bold text-slate-800 text-lg">School Info</h2>
+                </div>
+                <button onclick="confirmLogout()" class="p-2 text-red-500 bg-red-50 rounded-lg"><i data-lucide="log-out" class="w-5 h-5"></i></button>
+            </header>
+
+            <div class="flex-1 overflow-y-auto p-4 md:p-8 bg-gray-50 pb-24 md:pb-8 hide-scroll" id="content-views">
+                
+                <div id="view-dashboard" class="hidden space-y-6">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">Dashboard <span class="text-sm font-normal text-slate-500 block mt-1">ภาพรวมข้อมูลสารสนเทศ</span></h2>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center">
+                            <div class="w-12 h-12 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 mr-4"><i data-lucide="users"></i></div>
+                            <div><p class="text-sm text-slate-500">นักเรียนรวม</p><p class="text-2xl font-bold text-slate-800" id="dash-total-students">0</p></div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center">
+                            <div class="w-12 h-12 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 mr-4"><i data-lucide="briefcase"></i></div>
+                            <div><p class="text-sm text-slate-500">บุคลากร</p><p class="text-2xl font-bold text-slate-800" id="dash-total-teachers">0</p></div>
+                        </div>
+                    </div>
+
+                    <div class="grid md:grid-cols-2 gap-6 mt-6">
+                        <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                            <h3 class="text-lg font-semibold mb-4 text-slate-700">สถิตินักเรียนตามระดับชั้น</h3>
+                            <canvas id="levelChart" height="200"></canvas>
+                        </div>
+                        <div class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+                            <h3 class="text-lg font-semibold mb-4 text-slate-700">สัดส่วนแผนการเรียน</h3>
+                            <canvas id="programChart" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-students" class="hidden space-y-4">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                        <h2 class="text-2xl font-bold text-slate-800">ข้อมูลนักเรียน</h2>
+                        <div class="flex gap-2 w-full md:w-auto">
+                            <button onclick="exportData('students')" class="flex-1 md:flex-none px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl hover:bg-emerald-100 text-sm font-medium flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4 mr-2"></i> Excel/PDF</button>
+                            <button onclick="openForm('student')" id="btn-add-student" class="flex-1 md:flex-none px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-sm font-medium flex items-center justify-center shadow-sm"><i data-lucide="plus" class="w-4 h-4 mr-2"></i> เพิ่มนักเรียน</button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col md:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-5 h-5 absolute left-3 top-2.5 text-slate-400"></i>
+                            <input type="text" id="search-student" onkeyup="renderStudents()" placeholder="ค้นหาชื่อ, รหัส..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <select id="filter-level" onchange="renderStudents()" class="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none w-full md:w-40">
+                            <option value="">ทุกระดับชั้น</option>
+                            <option value="ม.1">ม.1</option><option value="ม.2">ม.2</option><option value="ม.3">ม.3</option>
+                            <option value="ม.4">ม.4</option><option value="ม.5">ม.5</option><option value="ม.6">ม.6</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden" id="printable-area">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse" id="table-students">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-100 text-xs text-slate-500 uppercase tracking-wider">
+                                        <th class="p-4 font-medium">รูป</th>
+                                        <th class="p-4 font-medium">รหัส/ชื่อ-สกุล</th>
+                                        <th class="p-4 font-medium">ชั้น/ห้อง</th>
+                                        <th class="p-4 font-medium">เบอร์โทร</th>
+                                        <th class="p-4 font-medium text-right">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-sm divide-y divide-slate-100" id="student-tbody">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-teachers" class="hidden space-y-4">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                        <h2 class="text-2xl font-bold text-slate-800">ข้อมูลบุคลากร</h2>
+                        <button onclick="openForm('teacher')" id="btn-add-teacher" class="w-full md:w-auto px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-sm font-medium flex items-center justify-center shadow-sm"><i data-lucide="plus" class="w-4 h-4 mr-2"></i> เพิ่มบุคลากร</button>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+                        <div class="relative w-full">
+                            <i data-lucide="search" class="w-5 h-5 absolute left-3 top-2.5 text-slate-400"></i>
+                            <input type="text" id="search-teacher" onkeyup="renderTeachers()" placeholder="ค้นหาชื่อ, กลุ่มสาระ..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="teacher-grid">
+                        </div>
+                </div>
+
+                <div id="view-profile" class="hidden flex justify-center items-center py-10">
+                    <div class="bg-white w-full max-w-md rounded-3xl shadow-xl overflow-hidden border border-slate-100" id="profile-card-content">
+                        </div>
+                </div>
+
+            </div>
+        </main>
+
+        <nav id="mobile-nav-user" class="md:hidden fixed bottom-0 w-full bg-white border-t border-slate-200 pb-safe z-30 flex justify-around items-center h-16 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+            </nav>
+
+        <nav id="mobile-nav-admin" class="md:hidden fixed bottom-0 w-full bg-white border-t border-slate-200 pb-safe z-30 flex justify-between items-center h-16 px-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] hidden">
+            <button onclick="switchMenu('dashboard')" class="flex flex-col items-center text-slate-400 hover:text-indigo-600 w-16 mobile-menu-btn" data-target="dashboard"><i data-lucide="layout-dashboard" class="w-5 h-5 mb-1"></i><span class="text-[10px]">หลัก</span></button>
+            
+            <div class="relative -top-5">
+                <button onclick="toggleAdminDrawer()" class="w-14 h-14 bg-indigo-600 text-white rounded-full flex items-center justify-center shadow-lg shadow-indigo-300 hover:scale-105 transition-transform border-4 border-white">
+                    <i data-lucide="grid" class="w-6 h-6"></i>
+                </button>
+            </div>
+            
+            <button onclick="switchMenu('students')" class="flex flex-col items-center text-slate-400 hover:text-indigo-600 w-16 mobile-menu-btn" data-target="students"><i data-lucide="users" class="w-5 h-5 mb-1"></i><span class="text-[10px]">นร.</span></button>
+        </nav>
+
+        <div id="admin-drawer" class="fixed inset-0 bg-slate-900/40 z-40 hidden flex-col justify-end opacity-0 transition-opacity backdrop-blur-sm">
+            <div class="bg-white w-full rounded-t-3xl shadow-2xl p-6 transform translate-y-full transition-transform duration-300 relative">
+                <button onclick="toggleAdminDrawer()" class="absolute top-4 right-4 text-slate-400 p-2"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <h3 class="font-bold text-lg mb-6 text-slate-800">จัดการระบบหลังบ้าน</h3>
+                <div class="grid grid-cols-3 gap-4">
+                    <button onclick="switchMenu('dashboard'); toggleAdminDrawer()" class="flex flex-col items-center p-3 bg-slate-50 rounded-2xl text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-colors"><i data-lucide="pie-chart" class="w-6 h-6 mb-2"></i><span class="text-xs">สถิติ</span></button>
+                    <button onclick="switchMenu('students'); toggleAdminDrawer()" class="flex flex-col items-center p-3 bg-slate-50 rounded-2xl text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-colors"><i data-lucide="graduation-cap" class="w-6 h-6 mb-2"></i><span class="text-xs">นักเรียน</span></button>
+                    <button onclick="switchMenu('teachers'); toggleAdminDrawer()" class="flex flex-col items-center p-3 bg-slate-50 rounded-2xl text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-colors"><i data-lucide="book-open" class="w-6 h-6 mb-2"></i><span class="text-xs">บุคลากร</span></button>
+                    <button onclick="exportData('students')" class="flex flex-col items-center p-3 bg-slate-50 rounded-2xl text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-colors"><i data-lucide="download" class="w-6 h-6 mb-2"></i><span class="text-xs">Export</span></button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="form-modal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center opacity-0 transition-opacity backdrop-blur-sm overflow-y-auto py-10">
+        <div class="bg-white w-11/12 max-w-lg rounded-3xl shadow-xl transform scale-95 transition-transform duration-300 relative my-auto">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center sticky top-0 bg-white rounded-t-3xl z-10">
+                <h2 class="text-xl font-bold text-slate-800" id="form-title">เพิ่มข้อมูล</h2>
+                <button type="button" onclick="closeForm()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6">
+                <form id="data-form" onsubmit="saveData(event)" class="space-y-4">
+                    <input type="hidden" id="form-id">
+                    <input type="hidden" id="form-type">
+                    <input type="hidden" id="form-image-url">
+                    
+                    <div class="flex flex-col items-center mb-6">
+                        <div class="relative group">
+                            <div class="w-24 h-32 rounded-xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden mb-2 shadow-sm" id="img-preview-container">
+                                <i data-lucide="image-plus" class="w-8 h-8 text-slate-400"></i>
+                                <img id="img-preview" class="hidden w-full h-full object-cover">
+                            </div>
+                            <input type="file" id="file-upload" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                            <button type="button" onclick="document.getElementById('file-upload').click()" class="absolute bottom-0 right-[-10px] w-8 h-8 bg-indigo-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-indigo-700 transition-colors">
+                                <i data-lucide="camera" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-slate-400">รองรับไฟล์ภาพ (อัปโหลดอัตโนมัติ)</p>
+                    </div>
+
+                    <div id="dynamic-fields" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                    
+                    <div class="pt-4 flex space-x-3">
+                        <button type="button" onclick="closeForm()" class="flex-1 py-2.5 bg-slate-100 text-slate-600 rounded-xl font-medium hover:bg-slate-200">ยกเลิก</button>
+                        <button type="submit" class="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl font-medium shadow-md hover:bg-indigo-700">บันทึกข้อมูล</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        // ================= CONFIGURATION =================
+        // กรุณาใส่ URL และ Anon Key ของ Supabase โปรเจกต์คุณที่นี่
+        const SUPABASE_URL = 'https://fnajkrylacqdbiqdhgfz.supabase.co'; 
+        const SUPABASE_KEY = 'sb_publishable_wBPjm3HScYcOWEnmXWhRmA_oiXTJIIU';
+        
+        let supaClient;
+        if(SUPABASE_URL && SUPABASE_KEY) {
+            supaClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        }
+
+        // ================= GLOBAL STATE =================
+        let currentUser = null;
+        let studentsData = [];
+        let teachersData = [];
+        let dashboardCharts = {};
+
+        // Initialize Icons
+        lucide.createIcons();
+
+        // ================= UI HELPERS =================
+        const el = id => document.getElementById(id);
+        const show = (id) => { el(id).classList.remove('hidden'); el(id).classList.add('flex'); setTimeout(()=> el(id).classList.remove('opacity-0'),10); }
+        const hide = (id) => { el(id).classList.add('opacity-0'); setTimeout(()=> { el(id).classList.add('hidden'); el(id).classList.remove('flex'); }, 300); }
+        const toggleLoader = (state) => state ? el('loader').classList.remove('hidden') : el('loader').classList.add('hidden');
+        
+        function showToast(msg, type='info') {
+            const t = el('toast');
+            el('toast-msg').innerText = msg;
+            t.classList.remove('translate-x-full', 'opacity-0');
+            setTimeout(() => t.classList.add('translate-x-full', 'opacity-0'), 3000);
+        }
+
+        // ================= AUTH FLOW =================
+        function showLogin() { show('login-modal'); }
+        function hideLogin() { hide('login-modal'); }
+        function confirmLogout() { 
+            el('confirm-modal').classList.remove('hidden'); 
+            el('confirm-modal').classList.add('flex');
+            setTimeout(()=> el('confirm-modal').classList.remove('opacity-0'), 10);
+            el('confirm-btn').onclick = doLogout;
+        }
+        function closeConfirm() {
+            el('confirm-modal').classList.add('opacity-0');
+            setTimeout(()=> { el('confirm-modal').classList.add('hidden'); el('confirm-modal').classList.remove('flex'); }, 300);
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            if(!supaClient) return alert('กรุณาตั้งค่า Supabase URL และ Key ในโค้ดก่อนใช้งาน');
+            
+            const u = el('login-user').value;
+            const p = el('login-pass').value;
+            toggleLoader(true);
+
+            try {
+                const { data, error } = await supaClient.from('custom_users').select('*').eq('username', u).eq('password', p).single();
+                if(error || !data) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+                
+                currentUser = data;
+                hideLogin();
+                initApp();
+            } catch(err) {
+                showToast(err.message, 'error');
+            } finally {
+                toggleLoader(false);
+            }
+        }
+
+        function doLogout() {
+            currentUser = null;
+            closeConfirm();
+            el('app-container').classList.add('hidden');
+            el('landing-page').classList.remove('hidden');
+            el('login-form').reset();
+        }
+
+        // ================= APP INITIALIZATION =================
+        async function initLandingStats() {
+            if(!supaClient) return;
+            const { count: sCount } = await supaClient.from('students').select('*', { count: 'exact', head: true });
+            const { count: tCount } = await supaClient.from('teachers').select('*', { count: 'exact', head: true });
+            el('landing-stat-student').innerText = sCount || 0;
+            el('landing-stat-teacher').innerText = tCount || 0;
+            
+            // Render dummy or public chart for landing
+            new Chart(el('landingChart'), {
+                type: 'bar',
+                data: { labels: ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'], datasets: [{ label: 'จำนวนนักเรียน', data: [120, 110, 105, 90, 85, 80], backgroundColor: '#4f46e5', borderRadius: 5 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: {display:false} }, scales: {x:{grid:{display:false}}, y:{display:false}} }
+            });
+        }
+        initLandingStats();
+
+        async function initApp() {
+            el('landing-page').classList.add('hidden');
+            el('app-container').classList.remove('hidden');
+            
+            // Setup User Info
+            el('user-display-name').innerText = currentUser.username;
+            el('user-role-text').innerText = currentUser.role;
+            el('user-avatar-text').innerText = currentUser.username.charAt(0).toUpperCase();
+
+            buildMenus();
+            await loadData();
+
+            // Routing logic based on role
+            if(currentUser.role === 'Student') {
+                switchMenu('profile');
+            } else {
+                switchMenu('dashboard');
+            }
+        }
+
+        function buildMenus() {
+            const desk = el('desktop-menus');
+            const mobUser = el('mobile-nav-user');
+            const mobAdmin = el('mobile-nav-admin');
+            desk.innerHTML = ''; mobUser.innerHTML = '';
+            
+            const r = currentUser.role;
+            const menus = [];
+            
+            if(r === 'Admin') {
+                menus.push({id: 'dashboard', icon: 'layout-dashboard', label: 'Dashboard'});
+                menus.push({id: 'students', icon: 'users', label: 'นักเรียน'});
+                menus.push({id: 'teachers', icon: 'book-open', label: 'บุคลากร'});
+                mobUser.classList.add('hidden');
+                mobAdmin.classList.remove('hidden');
+            } else if(r === 'Teacher') {
+                menus.push({id: 'students', icon: 'users', label: 'นักเรียนในการดูแล'});
+                mobAdmin.classList.add('hidden');
+                mobUser.classList.remove('hidden');
+                mobUser.innerHTML = `<button onclick="switchMenu('students')" class="flex flex-col items-center text-indigo-600"><i data-lucide="users" class="w-5 h-5 mb-1"></i><span class="text-[10px]">นักเรียน</span></button>`;
+            } else if(r === 'Student') {
+                menus.push({id: 'profile', icon: 'user', label: 'ข้อมูลส่วนตัว'});
+                mobAdmin.classList.add('hidden');
+                mobUser.classList.remove('hidden');
+                mobUser.innerHTML = `<button onclick="switchMenu('profile')" class="flex flex-col items-center text-indigo-600"><i data-lucide="user" class="w-5 h-5 mb-1"></i><span class="text-[10px]">โปรไฟล์</span></button>`;
+            }
+
+            menus.forEach(m => {
+                desk.innerHTML += `<button onclick="switchMenu('${m.id}')" class="w-full flex items-center px-4 py-3 rounded-xl text-sm font-medium transition-colors hover:bg-indigo-50 hover:text-indigo-600 text-slate-600 desk-menu-btn" data-target="${m.id}">
+                    <i data-lucide="${m.icon}" class="w-5 h-5 mr-3"></i> ${m.label}
+                </button>`;
+            });
+            lucide.createIcons();
+        }
+
+        function switchMenu(viewId) {
+            ['dashboard', 'students', 'teachers', 'profile'].forEach(v => el('view-'+v).classList.add('hidden'));
+            el('view-'+viewId).classList.remove('hidden');
+            
+            // Highlight Desktop
+            document.querySelectorAll('.desk-menu-btn').forEach(btn => {
+                if(btn.dataset.target === viewId) btn.classList.add('bg-indigo-50', 'text-indigo-600');
+                else btn.classList.remove('bg-indigo-50', 'text-indigo-600');
+            });
+            // Highlight Mobile
+            document.querySelectorAll('.mobile-menu-btn').forEach(btn => {
+                if(btn.dataset.target === viewId) { btn.classList.add('text-indigo-600'); btn.classList.remove('text-slate-400'); }
+                else { btn.classList.remove('text-indigo-600'); btn.classList.add('text-slate-400'); }
+            });
+
+            if(viewId === 'dashboard') updateCharts();
+        }
+
+        function toggleAdminDrawer() {
+            const drw = el('admin-drawer');
+            if(drw.classList.contains('hidden')) {
+                drw.classList.remove('hidden'); drw.classList.add('flex');
+                setTimeout(()=> { drw.classList.remove('opacity-0'); drw.children[0].classList.remove('translate-y-full'); }, 10);
+            } else {
+                drw.classList.add('opacity-0'); drw.children[0].classList.add('translate-y-full');
+                setTimeout(()=> { drw.classList.add('hidden'); drw.classList.remove('flex'); }, 300);
+            }
+        }
+
+        // ================= DATA LOGIC =================
+        async function loadData() {
+            toggleLoader(true);
+            try {
+                if(currentUser.role === 'Student') {
+                    const {data} = await supaClient.from('students').select('*').eq('student_id', currentUser.ref_id).single();
+                    renderStudentProfile(data);
+                } else {
+                    const [resS, resT] = await Promise.all([
+                        supaClient.from('students').select('*').order('level', {ascending: true}),
+                        supaClient.from('teachers').select('*')
+                    ]);
+                    studentsData = resS.data || [];
+                    teachersData = resT.data || [];
+                    
+                    if(currentUser.role === 'Teacher') {
+                        // Demo logic: Teacher sees only their class if applicable, here we show all for demo
+                    }
+
+                    renderStudents();
+                    renderTeachers();
+                    
+                    if(currentUser.role === 'Admin') {
+                        el('dash-total-students').innerText = studentsData.length;
+                        el('dash-total-teachers').innerText = teachersData.length;
+                    }
+                }
+            } catch(e) { console.error(e); }
+            finally { toggleLoader(false); }
+        }
+
+        function renderStudents() {
+            if(!el('student-tbody')) return;
+            const q = el('search-student').value.toLowerCase();
+            const l = el('filter-level').value;
+            
+            const filtered = studentsData.filter(s => 
+                (s.first_name.toLowerCase().includes(q) || s.student_id.includes(q)) &&
+                (l === '' || s.level === l)
+            );
+
+            el('student-tbody').innerHTML = filtered.map(s => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="p-4">
+                        <div class="w-10 h-14 rounded-lg bg-slate-200 overflow-hidden shadow-sm">
+                            ${s.profile_image ? `<img src="${s.profile_image}" class="w-full h-full object-cover" onerror="this.outerHTML='<div class=\\'img-fallback w-full h-full\\'><i data-lucide=\\'user\\'></i></div>'">` : `<div class="img-fallback w-full h-full"><i data-lucide="user"></i></div>`}
+                        </div>
+                    </td>
+                    <td class="p-4">
+                        <p class="font-semibold text-slate-800">${s.first_name} ${s.last_name}</p>
+                        <p class="text-xs text-slate-500">รหัส: ${s.student_id}</p>
+                    </td>
+                    <td class="p-4"><span class="px-2 py-1 bg-indigo-50 text-indigo-700 text-xs rounded-lg font-medium">${s.level}/${s.room}</span></td>
+                    <td class="p-4 text-sm text-slate-600">${s.phone || '-'}</td>
+                    <td class="p-4 text-right">
+                        ${currentUser.role === 'Admin' ? `
+                        <button onclick="editForm('student', '${s.id}')" class="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-50 rounded-lg mr-1"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                        <button onclick="deleteData('students', '${s.id}')" class="p-1.5 text-slate-400 hover:text-red-600 bg-slate-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        ` : '-'}
+                    </td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderTeachers() {
+            if(!el('teacher-grid')) return;
+            const q = el('search-teacher').value.toLowerCase();
+            const filtered = teachersData.filter(t => t.first_name.toLowerCase().includes(q) || t.department.toLowerCase().includes(q));
+
+            el('teacher-grid').innerHTML = filtered.map(t => `
+                <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-shadow">
+                    <div class="w-16 h-20 rounded-xl bg-slate-200 overflow-hidden shadow-inner flex-shrink-0">
+                        ${t.profile_image ? `<img src="${t.profile_image}" class="w-full h-full object-cover" onerror="this.outerHTML='<div class=\\'img-fallback w-full h-full\\'><i data-lucide=\\'user\\'></i></div>'">` : `<div class="img-fallback w-full h-full"><i data-lucide="user"></i></div>`}
+                    </div>
+                    <div class="flex-1 overflow-hidden">
+                        <h4 class="font-bold text-slate-800 truncate">${t.first_name} ${t.last_name}</h4>
+                        <p class="text-xs text-indigo-600 font-medium mb-1 truncate">${t.position}</p>
+                        <p class="text-xs text-slate-500 truncate"><i data-lucide="book-open" class="w-3 h-3 inline mr-1"></i>${t.department}</p>
+                    </div>
+                    ${currentUser.role === 'Admin' ? `
+                    <div class="flex flex-col gap-2">
+                        <button onclick="editForm('teacher', '${t.id}')" class="p-2 text-slate-400 hover:text-indigo-600 bg-slate-50 rounded-xl"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                        <button onclick="deleteData('teachers', '${t.id}')" class="p-2 text-slate-400 hover:text-red-600 bg-slate-50 rounded-xl"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>` : ''}
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderStudentProfile(s) {
+            if(!s) return;
+            el('profile-card-content').innerHTML = `
+                <div class="bg-gradient-to-r from-indigo-500 to-indigo-600 h-24 relative">
+                    <button onclick="editForm('student', '${s.id}')" class="absolute top-4 right-4 p-2 bg-white/20 text-white rounded-xl backdrop-blur-sm hover:bg-white/30"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                </div>
+                <div class="px-6 pb-6 relative">
+                    <div class="w-24 h-32 rounded-2xl bg-white border-4 border-white shadow-lg mx-auto -mt-16 overflow-hidden mb-4">
+                        ${s.profile_image ? `<img src="${s.profile_image}" class="w-full h-full object-cover">` : `<div class="img-fallback w-full h-full"><i data-lucide="user" class="w-8 h-8"></i></div>`}
+                    </div>
+                    <div class="text-center mb-6">
+                        <h3 class="text-xl font-bold text-slate-800">${s.first_name} ${s.last_name}</h3>
+                        <p class="text-indigo-600 text-sm font-medium">รหัสประจำตัว: ${s.student_id}</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 text-sm">
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100"><p class="text-slate-400 text-xs">ระดับชั้น</p><p class="font-semibold text-slate-700">${s.level}/${s.room}</p></div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100"><p class="text-slate-400 text-xs">แผนการเรียน</p><p class="font-semibold text-slate-700">${s.program || '-'}</p></div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100"><p class="text-slate-400 text-xs">เบอร์โทร</p><p class="font-semibold text-slate-700">${s.phone || '-'}</p></div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100"><p class="text-slate-400 text-xs">ผู้ปกครอง</p><p class="font-semibold text-slate-700">${s.parent_name || '-'}</p></div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // ================= CHARTS =================
+        function updateCharts() {
+            if(dashboardCharts.level) dashboardCharts.level.destroy();
+            if(dashboardCharts.prog) dashboardCharts.prog.destroy();
+            
+            const levels = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'];
+            const levelCounts = levels.map(l => studentsData.filter(s => s.level === l).length);
+            
+            dashboardCharts.level = new Chart(el('levelChart'), {
+                type: 'bar',
+                data: { labels: levels, datasets: [{ label: 'จำนวน (คน)', data: levelCounts, backgroundColor: '#4f46e5', borderRadius: 6 }] },
+                options: { plugins: {legend:{display:false}}, scales: { y:{beginAtZero:true, ticks:{stepSize:1}} } }
+            });
+
+            const progs = {};
+            studentsData.forEach(s => { if(s.program) progs[s.program] = (progs[s.program] || 0) + 1; });
+            
+            dashboardCharts.prog = new Chart(el('programChart'), {
+                type: 'doughnut',
+                data: { labels: Object.keys(progs), datasets: [{ data: Object.values(progs), backgroundColor: ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#64748b'] }] },
+                options: { plugins: {legend:{position:'bottom'}} }
+            });
+        }
+
+        // ================= FORMS & CRUD =================
+        function openForm(type, data = null) {
+            el('form-type').value = type;
+            el('form-id').value = data ? data.id : '';
+            el('form-title').innerText = data ? (type==='student'?'แก้ไขนักเรียน':'แก้ไขบุคลากร') : (type==='student'?'เพิ่มนักเรียน':'เพิ่มบุคลากร');
+            
+            // Reset Image
+            el('img-preview').src = data?.profile_image || '';
+            el('form-image-url').value = data?.profile_image || '';
+            if(data?.profile_image) { el('img-preview').classList.remove('hidden'); el('img-preview-container').children[0].classList.add('hidden'); }
+            else { el('img-preview').classList.add('hidden'); el('img-preview-container').children[0].classList.remove('hidden'); }
+
+            const fieldsContainer = el('dynamic-fields');
+            if(type === 'student') {
+                fieldsContainer.innerHTML = `
+                    <div class="col-span-1 md:col-span-2"><label class="text-xs text-slate-500">รหัสประจำตัว</label><input type="text" id="inp-sid" value="${data?.student_id||''}" class="w-full p-2 border rounded-xl" required ${data?'readonly':''}></div>
+                    <div><label class="text-xs text-slate-500">ชื่อ</label><input type="text" id="inp-fname" value="${data?.first_name||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div><label class="text-xs text-slate-500">นามสกุล</label><input type="text" id="inp-lname" value="${data?.last_name||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div><label class="text-xs text-slate-500">ระดับชั้น</label><select id="inp-lvl" class="w-full p-2 border rounded-xl" required>
+                        <option value="ม.1" ${data?.level==='ม.1'?'selected':''}>ม.1</option><option value="ม.2" ${data?.level==='ม.2'?'selected':''}>ม.2</option><option value="ม.3" ${data?.level==='ม.3'?'selected':''}>ม.3</option><option value="ม.4" ${data?.level==='ม.4'?'selected':''}>ม.4</option><option value="ม.5" ${data?.level==='ม.5'?'selected':''}>ม.5</option><option value="ม.6" ${data?.level==='ม.6'?'selected':''}>ม.6</option>
+                    </select></div>
+                    <div><label class="text-xs text-slate-500">ห้อง</label><input type="text" id="inp-room" value="${data?.room||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div><label class="text-xs text-slate-500">แผนการเรียน</label><input type="text" id="inp-prog" value="${data?.program||''}" class="w-full p-2 border rounded-xl"></div>
+                    <div><label class="text-xs text-slate-500">เบอร์โทร</label><input type="text" id="inp-phone" value="${data?.phone||''}" class="w-full p-2 border rounded-xl"></div>
+                    <div class="col-span-1 md:col-span-2"><label class="text-xs text-slate-500">ชื่อผู้ปกครอง</label><input type="text" id="inp-parent" value="${data?.parent_name||''}" class="w-full p-2 border rounded-xl"></div>
+                `;
+            } else {
+                fieldsContainer.innerHTML = `
+                    <div><label class="text-xs text-slate-500">ชื่อ</label><input type="text" id="inp-fname" value="${data?.first_name||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div><label class="text-xs text-slate-500">นามสกุล</label><input type="text" id="inp-lname" value="${data?.last_name||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div><label class="text-xs text-slate-500">ตำแหน่ง</label><input type="text" id="inp-pos" value="${data?.position||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div><label class="text-xs text-slate-500">กลุ่มสาระ</label><input type="text" id="inp-dep" value="${data?.department||''}" class="w-full p-2 border rounded-xl" required></div>
+                    <div class="col-span-1 md:col-span-2"><label class="text-xs text-slate-500">เบอร์โทร</label><input type="text" id="inp-phone" value="${data?.phone||''}" class="w-full p-2 border rounded-xl"></div>
+                `;
+            }
+            show('form-modal');
+        }
+
+        function closeForm() {
+            hide('form-modal');
+            el('data-form').reset();
+        }
+
+        function editForm(type, id) {
+            const data = type==='student' ? studentsData.find(s=>s.id===id) : teachersData.find(t=>t.id===id);
+            if(data) openForm(type, data);
+        }
+
+        async function saveData(e) {
+            e.preventDefault();
+            const id = el('form-id').value;
+            const type = el('form-type').value;
+            const payload = {};
+            
+            payload.first_name = el('inp-fname').value;
+            payload.last_name = el('inp-lname').value;
+            payload.phone = el('inp-phone').value;
+            payload.profile_image = el('form-image-url').value;
+
+            if(type === 'student') {
+                if(!id) payload.student_id = el('inp-sid').value;
+                payload.level = el('inp-lvl').value;
+                payload.room = el('inp-room').value;
+                payload.program = el('inp-prog').value;
+                payload.parent_name = el('inp-parent').value;
+            } else {
+                payload.position = el('inp-pos').value;
+                payload.department = el('inp-dep').value;
+            }
+
+            toggleLoader(true);
+            try {
+                const table = type === 'student' ? 'students' : 'teachers';
+                if(id) {
+                    await supaClient.from(table).update(payload).eq('id', id);
+                    showToast('อัปเดตข้อมูลสำเร็จ', 'success');
+                } else {
+                    await supaClient.from(table).insert([payload]);
+                    showToast('เพิ่มข้อมูลสำเร็จ', 'success');
+                }
+                closeForm();
+                await loadData();
+            } catch(err) { showToast(err.message, 'error'); }
+            finally { toggleLoader(false); }
+        }
+
+        async function deleteData(table, id) {
+            if(confirm('คุณแน่ใจหรือไม่ที่จะลบข้อมูลนี้?')) {
+                toggleLoader(true);
+                try {
+                    await supaClient.from(table).delete().eq('id', id);
+                    showToast('ลบข้อมูลสำเร็จ');
+                    await loadData();
+                } catch(err) { showToast(err.message, 'error'); }
+                finally { toggleLoader(false); }
+            }
+        }
+
+        // ================= IMAGE COMPRESSION (9:16) & UPLOAD =================
+        async function handleImageUpload(e) {
+            const file = e.target.files[0];
+            if(!file) return;
+            
+            toggleLoader(true);
+            try {
+                // Compress & Crop to 9:16 Aspect Ratio before upload
+                const compressedBlob = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const canvas = document.createElement('canvas');
+                            const targetWidth = 540;
+                            const targetHeight = 960; // 9:16 ratio
+                            canvas.width = targetWidth;
+                            canvas.height = targetHeight;
+                            const ctx = canvas.getContext('2d');
+                            
+                            const imgRatio = img.width / img.height;
+                            const targetRatio = 9 / 16;
+                            let sx=0, sy=0, sWidth=img.width, sHeight=img.height;
+                            
+                            if(imgRatio > targetRatio) {
+                                sWidth = img.height * targetRatio;
+                                sx = (img.width - sWidth) / 2;
+                            } else {
+                                sHeight = img.width / targetRatio;
+                                sy = (img.height - sHeight) / 2;
+                            }
+                            
+                            ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, targetWidth, targetHeight);
+                            canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.8);
+                        };
+                        img.src = event.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                });
+
+                const fileName = `${Date.now()}_img.jpg`;
+                const { data, error } = await supaClient.storage.from('img').upload(fileName, compressedBlob, { contentType: 'image/jpeg' });
+                if(error) throw error;
+
+                const { data: { publicUrl } } = supaClient.storage.from('img').getPublicUrl(fileName);
+                el('form-image-url').value = publicUrl;
+                el('img-preview').src = publicUrl;
+                el('img-preview').classList.remove('hidden');
+                el('img-preview-container').children[0].classList.add('hidden');
+                
+            } catch(err) {
+                showToast('อัปโหลดรูปภาพล้มเหลว', 'error');
+                console.error(err);
+            } finally {
+                toggleLoader(false);
+            }
+        }
+
+        // ================= EXPORT =================
+        function exportData(type) {
+            if(type === 'students') {
+                const worksheet = XLSX.utils.json_to_sheet(studentsData.map(s => ({
+                    'รหัสประจำตัว': s.student_id,
+                    'ชื่อ-นามสกุล': `${s.first_name} ${s.last_name}`,
+                    'ระดับชั้น': `${s.level}/${s.room}`,
+                    'แผนการเรียน': s.program,
+                    'เบอร์โทร': s.phone,
+                    'ผู้ปกครอง': s.parent_name
+                })));
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, "Students");
+                XLSX.writeFile(workbook, "Student_Data.xlsx");
+            }
+        }
+
+    </script>
+</body>
+</html>
